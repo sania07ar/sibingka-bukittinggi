@@ -47,6 +47,9 @@ class TableOpdExport implements FromView, ShouldAutoSize, WithTitle, WithStyles
         if (in_array($this->tableCode, ['9.4', '5.1.18']) || stripos($rawHtml, 'Guguk Panjang') !== false) {
             $rawHtml = preg_replace('/Kolom\s*6/i', 'Aur Birugo Tigo Baleh', $rawHtml);
         }
+        if ($this->tableCode === '5.1.1' || stripos($rawHtml, 'subtable-trailing-empty') !== false || stripos($rawHtml, 'bg-slate-100/40') !== false) {
+            $rawHtml = preg_replace('/<(th|td)([^>]*(?:subtable-trailing-empty|bg-slate-200\/50|bg-slate-100\/40)[^>]*)>.*?<\/\1>/is', '', $rawHtml);
+        }
 
         // Bersihkan tag div dwibahasa menjadi spasi / slash yang rapi
         $cleanHtml = preg_replace('/<\/div>\s*<div[^>]*>/i', ' / ', $rawHtml);

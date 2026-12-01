@@ -634,7 +634,7 @@ function exportAllTablesDetailsExcel() {
 
     const cellCenter = {
         font: { name: 'Calibri', sz: 10, color: { rgb: '000000' } },
-        alignment: { horizontal: 'center', vertical: 'center' },
+        alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
         border: borderThin
     };
 
@@ -660,22 +660,34 @@ function exportAllTablesDetailsExcel() {
     ws['A1'] = { t: 's', v: titleText, s: titleStyle };
     ws['A2'] = { t: 's', v: `Badan Pusat Statistik Kota Bukittinggi | Waktu Unduh: ${downloadDate}`, s: subtitleStyle };
 
-    const headers = ['No', 'Kode OPD', 'Instansi Penyelenggara', 'Kode Tabel', 'Judul Tabel Statistik Sektoral', `Status Data (${year})`, `Status Verifikasi BPS (${year})`];
+    const headers = ['No', isInstansi ? 'Kode Instansi' : 'Kode OPD', 'Instansi Penyelenggara', 'Kode Tabel', 'Judul Tabel Statistik Sektoral', `Status Data (${year})`, `Status Verifikasi (${year})`];
     headers.forEach((h, colIdx) => {
         const colLetter = String.fromCharCode(65 + colIdx);
         ws[colLetter + '4'] = { t: 's', v: h, s: headerStyle };
     });
 
+    const monDataList = Array.isArray(window.monAllData) ? window.monAllData : [];
+    const sortedCodes = Object.keys(catalog).sort((a, b) => Number(a) - Number(b));
+
     let rowIdx = 5;
     let tableNum = 1;
+    const rowHeights = [
+        { hpt: 24 },
+        { hpt: 18 },
+        { hpt: 8 },
+        { hpt: 26 }
+    ];
 
-    for (const agencyCode in catalog) {
-        const cleanOpd = agencyCode.padStart(2, '0');
-        let agencyName = `Instansi ${cleanOpd}`;
-        if (!isInstansi && typeof opdNames !== 'undefined' && opdNames[cleanOpd]) {
-            agencyName = opdNames[cleanOpd];
-        } else if (isInstansi && typeof instansiNames !== 'undefined' && instansiNames[cleanOpd]) {
-            agencyName = instansiNames[cleanOpd];
+    for (const agencyCode of sortedCodes) {
+        const cleanOpd = String(agencyCode).padStart(2, '0');
+        const matchedAgency = monDataList.find(item => String(item.code).padStart(2, '0') === cleanOpd);
+        let agencyName = (matchedAgency && matchedAgency.full) ? matchedAgency.full : `Instansi ${cleanOpd}`;
+        if (!matchedAgency || !matchedAgency.full) {
+            if (!isInstansi && typeof opdNames !== 'undefined' && opdNames[cleanOpd]) {
+                agencyName = opdNames[cleanOpd];
+            } else if (isInstansi && typeof instansiNames !== 'undefined' && instansiNames[cleanOpd]) {
+                agencyName = instansiNames[cleanOpd];
+            }
         }
 
         const tables = (typeof getAgencyTables === 'function') ? getAgencyTables(cleanOpd, isInstansi ? 'instansi' : 'opd') : catalog[agencyCode];
@@ -703,11 +715,15 @@ function exportAllTablesDetailsExcel() {
                     else verStatusText = 'Draf (Sedang Diisi)';
                 }
 
+                const titleStr = t.title || '';
+                const estimatedLines = Math.max(1, Math.ceil(titleStr.length / 54), Math.ceil(agencyName.length / 40));
+                rowHeights.push({ hpt: Math.max(22, estimatedLines * 15 + 6) });
+
                 ws['A' + rowIdx] = { t: 'n', v: tableNum++, s: cellCenter };
                 ws['B' + rowIdx] = { t: 's', v: cleanOpd, s: cellCenter };
                 ws['C' + rowIdx] = { t: 's', v: agencyName, s: cellLeft };
                 ws['D' + rowIdx] = { t: 's', v: `Tabel ${t.code}`, s: cellCenter };
-                ws['E' + rowIdx] = { t: 's', v: t.title || '', s: cellLeft };
+                ws['E' + rowIdx] = { t: 's', v: titleStr, s: cellLeft };
                 ws['F' + rowIdx] = { t: 's', v: dataStatusText, s: cellCenter };
                 ws['G' + rowIdx] = { t: 's', v: verStatusText, s: cellCenter };
                 rowIdx++;
@@ -724,13 +740,14 @@ function exportAllTablesDetailsExcel() {
 
     ws['!cols'] = [
         { wch: 6 },
-        { wch: 10 },
-        { wch: 42 },
+        { wch: 13 },
+        { wch: 45 },
         { wch: 14 },
-        { wch: 60 },
-        { wch: 18 },
-        { wch: 25 }
+        { wch: 58 },
+        { wch: 30 },
+        { wch: 28 }
     ];
+    ws['!rows'] = rowHeights;
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, `Rincian Tabel ${year}`);

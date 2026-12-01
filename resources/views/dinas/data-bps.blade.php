@@ -201,8 +201,8 @@
                     </div>
                 </div>
 
-                <!-- 2-Column Responsive Grid (2 kesamping, 5 kebawah) -->
-                <div id="bpsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5 mt-2 sm:mt-2.5">
+                <!-- 2-Column Responsive Grid (01-05 kebawah di kolom kiri, 06-10 kebawah di kolom kanan) -->
+                <div id="bpsGrid" class="grid grid-cols-1 sm:grid-cols-2 sm:grid-rows-5 sm:grid-flow-col gap-2 sm:gap-2.5 mt-2 sm:mt-2.5">
                     @foreach($bpsDatasets as $ds)
                         <button type="button"
                                 onclick="openBpsModal('{{ $ds['code'] }}', '{{ addslashes($ds['short']) }}', '{{ addslashes($ds['full']) }}', '{{ $ds['link'] }}')"

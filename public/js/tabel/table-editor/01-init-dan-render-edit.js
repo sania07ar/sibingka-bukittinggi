@@ -1289,7 +1289,7 @@ var isEditMode = true;
                 }
             }
 
-            // Self-healing tabel 5.1.1: pastikan struktur 3 sub-tabel vertikal dengan spacer row dan subheader lengkap
+            // Self-healing tabel 5.1.1: pastikan struktur 3 sub-tabel vertikal dengan spacer row, subheader lengkap, dan kolom kanan sub-tabel 2 & 3 bersih kosong
             if (currentTableCode === '5.1.1' && savedHtml) {
                 if (!savedHtml.includes('subtable-spacer-row') || 
                     savedHtml.includes('<td>Kecamatan/District</td>') || 
@@ -1304,6 +1304,62 @@ var isEditMode = true;
                         serverDbMetadata.table_html = null;
                     }
                     savedHtml = (tableSchemas[currentTableCode]) ? tableSchemas[currentTableCode].render(currentYear) : null;
+                } else if (savedHtml.includes('bg-slate-200/50') || savedHtml.includes('bg-slate-100/40') || !savedHtml.includes('subtable-trailing-empty')) {
+                    const tmp511 = document.createElement('table');
+                    tmp511.innerHTML = savedHtml;
+                    const trailingStyle = 'background:#ffffff !important; border-top:none !important; border-right:none !important; border-bottom:none !important; border-left:1px solid #334155 !important;';
+                    tmp511.querySelectorAll('tbody').forEach(tb => {
+                        tb.classList.remove('bg-[#fef9c3]');
+                        tb.classList.add('bg-white');
+                    });
+                    tmp511.querySelectorAll('tbody tr').forEach(tr => {
+                        if (tr.classList.contains('subtable-spacer-row')) {
+                            tr.innerHTML = '<td colspan="7" class="h-6 sm:h-8 subtable-spacer-clean bg-white p-0 text-center" style="background:#ffffff !important; border-left:none !important; border-right:none !important;">&nbsp;</td><td colspan="2" class="h-6 sm:h-8 subtable-trailing-empty bg-white p-0" style="background:#ffffff !important; border:none !important;"></td>';
+                            return;
+                        }
+                        if (tr.classList.contains('subtable-header-years')) {
+                            tr.classList.remove('bg-[#f95a00]');
+                            tr.querySelectorAll('th, td').forEach(c => {
+                                c.classList.add('bg-[#f95a00]', 'text-white');
+                            });
+                            return;
+                        }
+                        if (tr.classList.contains('subtable-header-numbering')) {
+                            tr.classList.remove('bg-[#fed7aa]');
+                            tr.querySelectorAll('th, td').forEach(c => {
+                                c.classList.add('bg-[#fed7aa]', 'text-slate-900');
+                            });
+                            return;
+                        }
+                        const cells = Array.from(tr.children);
+                        const lastCell = cells[cells.length - 1];
+                        const isTrailing = lastCell && (
+                            lastCell.classList.contains('bg-slate-200/50') ||
+                            lastCell.classList.contains('bg-slate-100/40') ||
+                            lastCell.classList.contains('subtable-trailing-empty') ||
+                            (parseInt(lastCell.getAttribute('colspan') || '1', 10) >= 2 && (lastCell.innerText.trim() === '-' || lastCell.innerText.trim() === ''))
+                        );
+                        if (isTrailing) {
+                            const rowBgCls = tr.classList.contains('bg-[#f95a00]')
+                                ? ['bg-[#f95a00]', 'text-white']
+                                : (tr.classList.contains('bg-[#fed7aa]')
+                                    ? ['bg-[#fed7aa]']
+                                    : (tr.classList.contains('bg-[#fef9c3]') ? ['bg-[#fef9c3]'] : []));
+                            tr.classList.remove('bg-[#f95a00]', 'bg-[#fed7aa]', 'bg-[#fef9c3]', 'border-t', 'border-slate-700', 'hover:bg-amber-100/60');
+                            cells.forEach(c => {
+                                if (c !== lastCell) {
+                                    rowBgCls.forEach(cls => c.classList.add(cls));
+                                }
+                            });
+                            lastCell.className = 'subtable-trailing-empty bg-white border-0 select-none';
+                            lastCell.setAttribute('style', trailingStyle);
+                            lastCell.innerHTML = '';
+                        }
+                    });
+                    savedHtml = tmp511.innerHTML;
+                    if (serverDbMetadata) {
+                        serverDbMetadata.table_html = savedHtml;
+                    }
                 }
             }
 

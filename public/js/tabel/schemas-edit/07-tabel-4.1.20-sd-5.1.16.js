@@ -1198,20 +1198,26 @@ Object.assign(window.tableSchemas, {
                         return '-';
                     };
 
+                    const trailingStyle = 'background:#ffffff !important; border-top:none !important; border-right:none !important; border-bottom:none !important; border-left:1px solid #334155 !important;';
+
                     const renderRows = (secKey, numCols, hasTrailingBlank) => {
                         return dists.map(d => {
                             const isTot = (d === 'Bukittinggi');
-                            const rowCls = isTot 
-                                ? 'bg-[#fed7aa] font-bold text-slate-900 border-t border-slate-700' 
-                                : 'hover:bg-amber-100/60 transition-colors bg-[#fef9c3] text-slate-900 font-medium';
+                            const rowBgCls = isTot ? 'bg-[#fed7aa]' : 'bg-[#fef9c3]';
+                            const rowCls = hasTrailingBlank
+                                ? (isTot ? 'font-bold text-slate-900' : 'text-slate-900 font-medium')
+                                : (isTot
+                                    ? 'bg-[#fed7aa] font-bold text-slate-900 border-t border-slate-700'
+                                    : 'hover:bg-amber-100/60 transition-colors bg-[#fef9c3] text-slate-900 font-medium');
+                            const cellBgCls = hasTrailingBlank ? ` ${rowBgCls}` : '';
                             const cellCls = isTot ? ' font-bold' : '';
-                            let cells = `<td class="py-2.5 px-4 border border-slate-700 text-left font-semibold align-middle${cellCls}">${d}</td>`;
+                            let cells = `<td class="py-2.5 px-4 border border-slate-700 text-left font-semibold align-middle${cellCls}${cellBgCls}">${d}</td>`;
                             for (let c = 0; c < numCols; c++) {
                                 const v = getVal(secKey, d, c);
-                                cells += `<td class="py-2.5 px-2 border border-slate-700 text-center align-middle"><input type="text" class="table-edit-input w-full text-right bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold" value="${v}"></td>`;
+                                cells += `<td class="py-2.5 px-2 border border-slate-700 text-center align-middle${cellBgCls}"><input type="text" class="table-edit-input w-full text-right bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold" value="${v}"></td>`;
                             }
                             if (hasTrailingBlank) {
-                                cells += `<td colspan="2" class="border border-slate-700 bg-slate-100/40 text-center text-slate-300 font-normal select-none">-</td>`;
+                                cells += `<td colspan="2" class="subtable-trailing-empty bg-white border-0 select-none" style="${trailingStyle}"></td>`;
                             }
                             return `<tr class="${rowCls}">${cells}</tr>`;
                         }).join('\n');
@@ -1243,58 +1249,60 @@ Object.assign(window.tableSchemas, {
                                 ${Array(9).fill(0).map((_, i) => `<th class="py-1 px-3 border border-slate-700">(${i + 1})</th>`).join('')}
                             </tr>
                         </thead>
-                        <tbody class="bg-[#fef9c3] text-slate-900 font-medium">
+                        <tbody class="bg-white text-slate-900 font-medium">
                             ${renderRows('sec1', 8, false)}
                             <tr class="subtable-spacer-row pointer-events-none select-none">
-                                <td colspan="9" class="h-6 sm:h-8 bg-[#f0f3f8] border-y border-slate-200/90 border-x-0 p-0 text-center">&nbsp;</td>
+                                <td colspan="7" class="h-6 sm:h-8 subtable-spacer-clean bg-white p-0 text-center" style="background:#ffffff !important; border-left:none !important; border-right:none !important;">&nbsp;</td>
+                                <td colspan="2" class="h-6 sm:h-8 subtable-trailing-empty bg-white p-0" style="background:#ffffff !important; border:none !important;"></td>
                             </tr>
-                            <tr class="bg-[#f95a00] text-white text-center font-bold subtable-header-title">
-                                <th class="py-3 px-4 font-bold border border-slate-700 text-center align-middle" rowspan="2">
+                            <tr class="text-white text-center font-bold subtable-header-title">
+                                <th class="py-3 px-4 font-bold border border-slate-700 bg-[#f95a00] text-white text-center align-middle" rowspan="2">
                                     <div>Kecamatan</div><div class="italic font-normal text-[11px] sm:text-xs">District</div>
                                 </th>
-                                <th class="py-3 px-4 font-bold border border-slate-700 text-center align-middle" colspan="2">
+                                <th class="py-3 px-4 font-bold border border-slate-700 bg-[#f95a00] text-white text-center align-middle" colspan="2">
                                     <div>Kangkung</div><div class="italic font-normal text-[11px] sm:text-xs">Water Spinach</div>
                                 </th>
-                                <th class="py-3 px-4 font-bold border border-slate-700 text-center align-middle" colspan="2">
+                                <th class="py-3 px-4 font-bold border border-slate-700 bg-[#f95a00] text-white text-center align-middle" colspan="2">
                                     <div>Labu Siam</div><div class="italic font-normal text-[11px] sm:text-xs">Chayote</div>
                                 </th>
-                                <th class="py-3 px-4 font-bold border border-slate-700 text-center align-middle" colspan="2">
+                                <th class="py-3 px-4 font-bold border border-slate-700 bg-[#f95a00] text-white text-center align-middle" colspan="2">
                                     <div>Terung</div><div class="italic font-normal text-[11px] sm:text-xs">Eggplant</div>
                                 </th>
-                                <th class="border border-slate-700 bg-slate-200/50" colspan="2" rowspan="3"></th>
+                                <th class="subtable-trailing-empty bg-white border-0 select-none" colspan="2" rowspan="3" style="${trailingStyle}"></th>
                             </tr>
-                            <tr class="bg-[#f95a00] text-white text-center font-bold text-xs subtable-header-years">
-                                ${Array(3).fill(0).map(() => `<th class="py-2.5 px-3 font-bold border border-slate-700 text-center align-middle text-xs"><div>${y1}</div></th><th class="py-2.5 px-3 font-bold border border-slate-700 text-center align-middle text-xs"><div>${y2}</div></th>`).join('')}
+                            <tr class="text-white text-center font-bold text-xs subtable-header-years">
+                                ${Array(3).fill(0).map(() => `<th class="py-2.5 px-3 font-bold border border-slate-700 bg-[#f95a00] text-white text-center align-middle text-xs"><div>${y1}</div></th><th class="py-2.5 px-3 font-bold border border-slate-700 bg-[#f95a00] text-white text-center align-middle text-xs"><div>${y2}</div></th>`).join('')}
                             </tr>
-                            <tr class="bg-[#fed7aa] text-slate-900 text-center font-bold text-xs subtable-header-numbering">
-                                <th class="py-1 px-3 border border-slate-700 text-center font-bold text-xs">(1)</th>
-                                ${[10, 11, 12, 13, 14, 15].map(n => `<th class="py-1 px-3 border border-slate-700 text-center font-bold text-xs">(${n})</th>`).join('')}
+                            <tr class="text-slate-900 text-center font-bold text-xs subtable-header-numbering">
+                                <th class="py-1 px-3 border border-slate-700 bg-[#fed7aa] text-slate-900 text-center font-bold text-xs">(1)</th>
+                                ${[10, 11, 12, 13, 14, 15].map(n => `<th class="py-1 px-3 border border-slate-700 bg-[#fed7aa] text-slate-900 text-center font-bold text-xs">(${n})</th>`).join('')}
                             </tr>
                             ${renderRows('sec2', 6, true)}
                             <tr class="subtable-spacer-row pointer-events-none select-none">
-                                <td colspan="9" class="h-6 sm:h-8 bg-[#f0f3f8] border-y border-slate-200/90 border-x-0 p-0 text-center">&nbsp;</td>
+                                <td colspan="7" class="h-6 sm:h-8 subtable-spacer-clean bg-white p-0 text-center" style="background:#ffffff !important; border-left:none !important; border-right:none !important;">&nbsp;</td>
+                                <td colspan="2" class="h-6 sm:h-8 subtable-trailing-empty bg-white p-0" style="background:#ffffff !important; border:none !important;"></td>
                             </tr>
-                            <tr class="bg-[#f95a00] text-white text-center font-bold subtable-header-title">
-                                <th class="py-3 px-4 font-bold border border-slate-700 text-center align-middle" rowspan="2">
+                            <tr class="text-white text-center font-bold subtable-header-title">
+                                <th class="py-3 px-4 font-bold border border-slate-700 bg-[#f95a00] text-white text-center align-middle" rowspan="2">
                                     <div>Kecamatan</div><div class="italic font-normal text-[11px] sm:text-xs">District</div>
                                 </th>
-                                <th class="py-3 px-4 font-bold border border-slate-700 text-center align-middle" colspan="2">
+                                <th class="py-3 px-4 font-bold border border-slate-700 bg-[#f95a00] text-white text-center align-middle" colspan="2">
                                     <div>Tomat</div><div class="italic font-normal text-[11px] sm:text-xs">Tomato</div>
                                 </th>
-                                <th class="py-3 px-4 font-bold border border-slate-700 text-center align-middle" colspan="2">
+                                <th class="py-3 px-4 font-bold border border-slate-700 bg-[#f95a00] text-white text-center align-middle" colspan="2">
                                     <div>Wortel</div><div class="italic font-normal text-[11px] sm:text-xs">Carrot</div>
                                 </th>
-                                <th class="py-3 px-4 font-bold border border-slate-700 text-center align-middle" colspan="2">
+                                <th class="py-3 px-4 font-bold border border-slate-700 bg-[#f95a00] text-white text-center align-middle" colspan="2">
                                     <div>Cabai Keriting</div><div class="italic font-normal text-[11px] sm:text-xs">Chilli/ Curly chilli</div>
                                 </th>
-                                <th class="border border-slate-700 bg-slate-200/50" colspan="2" rowspan="3"></th>
+                                <th class="subtable-trailing-empty bg-white border-0 select-none" colspan="2" rowspan="3" style="${trailingStyle}"></th>
                             </tr>
-                            <tr class="bg-[#f95a00] text-white text-center font-bold text-xs subtable-header-years">
-                                ${Array(3).fill(0).map(() => `<th class="py-2.5 px-3 font-bold border border-slate-700 text-center align-middle text-xs"><div>${y1}</div></th><th class="py-2.5 px-3 font-bold border border-slate-700 text-center align-middle text-xs"><div>${y2}</div></th>`).join('')}
+                            <tr class="text-white text-center font-bold text-xs subtable-header-years">
+                                ${Array(3).fill(0).map(() => `<th class="py-2.5 px-3 font-bold border border-slate-700 bg-[#f95a00] text-white text-center align-middle text-xs"><div>${y1}</div></th><th class="py-2.5 px-3 font-bold border border-slate-700 bg-[#f95a00] text-white text-center align-middle text-xs"><div>${y2}</div></th>`).join('')}
                             </tr>
-                            <tr class="bg-[#fed7aa] text-slate-900 text-center font-bold text-xs subtable-header-numbering">
-                                <th class="py-1 px-3 border border-slate-700 text-center font-bold text-xs">(1)</th>
-                                ${[16, 17, 18, 19, 20, 21].map(n => `<th class="py-1 px-3 border border-slate-700 text-center font-bold text-xs">(${n})</th>`).join('')}
+                            <tr class="text-slate-900 text-center font-bold text-xs subtable-header-numbering">
+                                <th class="py-1 px-3 border border-slate-700 bg-[#fed7aa] text-slate-900 text-center font-bold text-xs">(1)</th>
+                                ${[16, 17, 18, 19, 20, 21].map(n => `<th class="py-1 px-3 border border-slate-700 bg-[#fed7aa] text-slate-900 text-center font-bold text-xs">(${n})</th>`).join('')}
                             </tr>
                             ${renderRows('sec3', 6, true)}
                         </tbody>

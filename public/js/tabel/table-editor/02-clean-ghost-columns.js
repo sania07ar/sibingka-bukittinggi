@@ -250,10 +250,11 @@
                             return;
                         }
 
-                        // Kolom trailing/disabled pada 5.1.1 (colspan 2) -> jangan input
-                        if (td.getAttribute('colspan') >= 2 && (td.innerText.trim() === '-' || td.classList.contains('bg-slate-100/40') || td.classList.contains('bg-slate-200/50'))) {
-                            td.className = 'border border-slate-700 bg-slate-100/40 text-center text-slate-300 select-none';
-                            td.innerHTML = '<span class="text-slate-400 font-normal">-</span>';
+                        // Kolom trailing/disabled pada 5.1.1 (colspan 2) -> jangan input & biarkan kosong bersih
+                        if (td.classList.contains('subtable-trailing-empty') || (td.getAttribute('colspan') >= 2 && (td.innerText.trim() === '-' || td.innerText.trim() === '' || td.classList.contains('bg-slate-100/40') || td.classList.contains('bg-slate-200/50')))) {
+                            td.className = 'subtable-trailing-empty bg-white border-0 select-none';
+                            td.setAttribute('style', 'background:#ffffff !important; border-top:none !important; border-right:none !important; border-bottom:none !important; border-left:1px solid #334155 !important;');
+                            td.innerHTML = '';
                             return;
                         }
 

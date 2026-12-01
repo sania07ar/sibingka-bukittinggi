@@ -110,6 +110,25 @@ body {
     border-top: none !important;
 }
 
+.table-custom-border th.subtable-trailing-empty,
+.table-custom-border td.subtable-trailing-empty {
+    background-color: #ffffff !important;
+    border-top-style: none !important;
+    border-right-style: none !important;
+    border-bottom-style: none !important;
+    border-left: 1px solid #334155 !important;
+}
+
+.table-custom-border tr.subtable-spacer-row td.subtable-spacer-clean {
+    background-color: #ffffff !important;
+    border-left-style: none !important;
+    border-right-style: none !important;
+}
+
+.table-custom-border tr.subtable-spacer-row td.subtable-trailing-empty {
+    border-left-style: none !important;
+}
+
 /* ==========================================================================
    RESPONSIVE DESIGN (MOBILE & TABLET VIEWPORT ADJUSTMENTS)
    ========================================================================== */

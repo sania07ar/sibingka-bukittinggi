@@ -293,6 +293,43 @@ class AuthController extends Controller
         }
 
         $dinasUsers = $query->orderBy('role')->orderBy('opd_code')->orderBy('name')->get();
+        foreach ($dinasUsers as $u) {
+            if (empty($u->visible_password) && !empty($u->password)) {
+                $matched = null;
+                if ($u->role === 'opd' && $u->opd_code) {
+                    $cand = '1375' . str_pad($u->opd_code, 2, '0', STR_PAD_LEFT);
+                    if (Hash::check($cand, $u->password)) {
+                        $matched = $cand;
+                    }
+                } elseif ($u->role === 'instansi' && $u->opd_code) {
+                    $cand = '1371' . str_pad($u->opd_code, 2, '0', STR_PAD_LEFT);
+                    if (Hash::check($cand, $u->password)) {
+                        $matched = $cand;
+                    }
+                } elseif ($u->role === 'walidata') {
+                    foreach (['137500', 'walidata123', 'diskominfo'] as $cand) {
+                        if (Hash::check($cand, $u->password)) {
+                            $matched = $cand;
+                            break;
+                        }
+                    }
+                } elseif ($u->role === 'bps') {
+                    foreach (['137590', 'bpsbukittinggi', 'bps1375'] as $cand) {
+                        if (Hash::check($cand, $u->password)) {
+                            $matched = $cand;
+                            break;
+                        }
+                    }
+                }
+                if ($matched === null && Hash::check('bpsbukittinggi', $u->password)) {
+                    $matched = 'bpsbukittinggi';
+                }
+                if ($matched !== null) {
+                    $u->visible_password = $matched;
+                    $u->save();
+                }
+            }
+        }
         $dinasUsers->each->makeVisible('visible_password');
         $pagesList = config('sibingka.pages', []);
         $opdList = config('sibingka.opd_list', []);

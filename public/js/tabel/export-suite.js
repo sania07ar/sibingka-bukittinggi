@@ -336,6 +336,12 @@ function renderSpreadsheetGrid(gridTableId = 'spreadsheetGridTable', activeLabel
         cells.forEach((cell, cIdx) => {
             const colspan = cell.getAttribute('colspan') ? ` colspan="${cell.getAttribute('colspan')}"` : '';
             const rowspan = cell.getAttribute('rowspan') ? ` rowspan="${cell.getAttribute('rowspan')}"` : '';
+            if (cell.classList.contains('subtable-trailing-empty')) {
+                const cellName = `${getSpreadsheetColLetter(colIdx)}${rowCounter}`;
+                colIdx += parseInt(cell.getAttribute('colspan') || 1);
+                tbodyHtml += `<td class="gs-cell bg-white border-0" ${colspan}${rowspan} data-cell-name="${cellName}" data-cell-val=""></td>`;
+                return;
+            }
             let text = cell.innerText.replace(/\r?\n+/g, ' ').trim();
             text = text.replace(/\s*\d+\s*komentar/i, '').trim();
 
@@ -449,7 +455,7 @@ function copyTableForSpreadsheet(dataOnly = false) {
         }
         let rowVals = [];
         tr.querySelectorAll('th, td').forEach(cell => {
-            let text = (cell.innerText || '').replace(/\r?\n+/g, ' ').trim();
+            let text = cell.classList.contains('subtable-trailing-empty') ? '' : (cell.innerText || '').replace(/\r?\n+/g, ' ').trim();
             text = text.replace(/\s*\d+\s*komentar/i, '').trim();
             const colspan = parseInt(cell.getAttribute('colspan') || 1);
             rowVals.push(text);
@@ -502,6 +508,10 @@ function copyTableForSpreadsheet(dataOnly = false) {
         tr.querySelectorAll('th, td').forEach((cell, cIdx) => {
             const colspan = cell.getAttribute('colspan') ? ` colspan="${cell.getAttribute('colspan')}"` : '';
             const rowspan = cell.getAttribute('rowspan') ? ` rowspan="${cell.getAttribute('rowspan')}"` : '';
+            if (cell.classList.contains('subtable-trailing-empty')) {
+                cleanHtml += `<td${colspan}${rowspan} style="border: none; background: transparent;"></td>`;
+                return;
+            }
             let text = cell.innerText.replace(/\r?\n+/g, ' ').trim();
             text = text.replace(/\s*\d+\s*komentar/i, '').trim();
             const isNumeric = (cIdx > 0 && /^[\d\.,\-\s]+$/.test(text));
