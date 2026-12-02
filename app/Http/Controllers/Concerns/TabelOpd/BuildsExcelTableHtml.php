@@ -8,23 +8,33 @@ namespace App\Http\Controllers\Concerns\TabelOpd;
 trait BuildsExcelTableHtml
 {
     /**
-     * Memformat teks header sel tabel (misal memisahkan teks dwibahasa dengan slash /)
+     * Memformat teks header sel tabel (misal memisahkan teks dwibahasa dengan slash / atau baris baru)
      */
     protected function formatHeaderCellText(string $val): string
     {
         $val = trim($val);
+        if ($val === '') {
+            return '';
+        }
         if (str_contains($val, '/')) {
             $parts = explode('/', $val, 2);
             return '<div>' . htmlspecialchars(trim($parts[0])) . '</div><div class="italic font-normal text-[11px] sm:text-xs">' . htmlspecialchars(trim($parts[1])) . '</div>';
+        }
+        if (str_contains($val, "\n")) {
+            $parts = preg_split('/\r?\n/', $val, 2);
+            if (count($parts) === 2 && trim($parts[1]) !== '') {
+                return '<div>' . htmlspecialchars(trim($parts[0])) . '</div><div class="italic font-normal text-[11px] sm:text-xs">' . htmlspecialchars(trim($parts[1])) . '</div>';
+            }
         }
         return '<div>' . htmlspecialchars($val) . '</div>';
     }
 
     /**
-     * Membangun struktur table_html lengkap (thead dan tbody) langsung dari baris Excel
-     * Mencegah himpitan/tumpukan data Excel ke struktur tabel lama atau placeholder
+     * Membangun struktur table_html lengkap (thead dan tbody) langsung dari baris Excel,
+     * dengan dukungan penuh terhadap sel tergabung vertikal/horizontal (rowspan & colspan),
+     * gaya bold/indentasi, dan tema warna standar tabel BPS SiBingka.
      */
-    public function buildTableHtmlFromExcelRows(array $excelRows, string $tableCode = '', int $year = 2025): string
+    public function buildTableHtmlFromExcelRows(array $excelRows, string $tableCode = '', int $year = 2025, array $merges = [], array $cellStyles = []): string
     {
         // Khusus Tabel 8.1.4 (Banyak & Panjang Jembatan): Gunakan builder terstruktur multi-tahun
         // agar tidak timbul 'Kolom 2', penomoran (2)(2) ganda, atau pemecahan merged cell
@@ -43,9 +53,28 @@ trait BuildsExcelTableHtml
                 return $custom225;
             }
         }
+
+        // Bangun peta merge origin & covered cells dari daftar merge PhpSpreadsheet (indeks 0-based)
+        $mergeOrigin = [];
+        $mergeCovered = [];
+        foreach ($merges as $m) {
+            $sr = (int) ($m['startRow'] ?? 0);
+            $sc = (int) ($m['startCol'] ?? 0);
+            $er = (int) ($m['endRow'] ?? $sr);
+            $ec = (int) ($m['endCol'] ?? $sc);
+            if ($er < $sr || $ec < $sc) continue;
+
+            $mergeOrigin[$sr][$sc] = ['endRow' => $er, 'endCol' => $ec];
+            for ($mr = $sr; $mr <= $er; $mr++) {
+                for ($mc = $sc; $mc <= $ec; $mc++) {
+                    if ($mr === $sr && $mc === $sc) continue;
+                    $mergeCovered[$mr][$mc] = ['originRow' => $sr, 'originCol' => $sc];
+                }
+            }
+        }
+
         // 1. Temukan baris penomoran (1), (2), (3)... atau -1, -2, -3... atau 1, 2, 3...
         $numRowIdx = null;
-        $rawNumRow = [];
         $minPhysicalCol = 0;
         $hasExplicitNumRow = false;
 
@@ -55,7 +84,6 @@ trait BuildsExcelTableHtml
                 $cStr = trim((string)$c);
                 if ($cStr === '(1)' || $cStr === '-1' || (preg_match('/^\(1\)/', $cStr) && (in_array('(2)', array_map('trim', $row)) || in_array('-2', array_map('trim', $row))))) {
                     $numRowIdx = $rIdx;
-                    $rawNumRow = $row;
                     $minPhysicalCol = $cIdx;
                     $hasExplicitNumRow = true;
                     break 2;
@@ -80,7 +108,6 @@ trait BuildsExcelTableHtml
                 }
                 if ($numericSequences >= 2 && $firstSeqCol !== null) {
                     $numRowIdx = $rIdx;
-                    $rawNumRow = $row;
                     $minPhysicalCol = $firstSeqCol;
                     $hasExplicitNumRow = true;
                     break;
@@ -88,24 +115,41 @@ trait BuildsExcelTableHtml
             }
         }
 
-        // 2. Tentukan indeks baris data (tbody) pertama dan baris header (thead)
+        // 2. Tentukan indeks baris header (thead) dan data (tbody)
         $headerStartRow = 0;
         $headerEndRow = 0;
 
         if ($hasExplicitNumRow && $numRowIdx !== null) {
             $headerEndRow = $numRowIdx;
             $dataStartRow = $numRowIdx + 1;
-            // Cari baris header teratas (yang bukan metadata tabel)
-            for ($r = 0; $r < $numRowIdx; $r++) {
+
+            // Scan mundur dari atas baris nomor kolom untuk menemukan awal header tabel yang sebenarnya
+            $headerStartRow = $numRowIdx;
+            $foundHeaderContent = false;
+            for ($r = $numRowIdx - 1; $r >= 0; $r--) {
                 $row = $excelRows[$r] ?? [];
                 $nonEmpty = array_filter($row, fn($x) => trim((string)$x) !== '');
                 $firstVal = trim((string)(reset($nonEmpty) ?: ''));
-                if (preg_match('/^(Tabel|Table|Sumber|Source|Catatan|Note)/i', $firstVal)) {
-                    continue;
+
+                $hasMergeCover = false;
+                if (isset($mergeCovered[$r])) {
+                    foreach ($mergeCovered[$r] as $mc => $covInfo) {
+                        if ($mc >= $minPhysicalCol && $covInfo['originRow'] < $r) {
+                            $hasMergeCover = true;
+                            break;
+                        }
+                    }
                 }
-                if (count($nonEmpty) >= 1) {
-                    $headerStartRow = $r;
+
+                if (preg_match('/^(Tabel|Table|Sumber|Source|Catatan|Note)\b/i', $firstVal)) {
                     break;
+                }
+                if ($foundHeaderContent && empty($nonEmpty) && !$hasMergeCover) {
+                    break;
+                }
+                if (!empty($nonEmpty) || $hasMergeCover) {
+                    $headerStartRow = $r;
+                    $foundHeaderContent = true;
                 }
             }
         } else {
@@ -115,13 +159,21 @@ trait BuildsExcelTableHtml
                 $row = $excelRows[$r] ?? [];
                 $nonEmpty = array_filter($row, fn($x) => trim((string)$x) !== '');
                 $firstVal = trim((string)(reset($nonEmpty) ?: ''));
-                if (preg_match('/^(Tabel|Table|Sumber|Source|Catatan|Note)/i', $firstVal)) {
+                if (preg_match('/^(Tabel|Table|Sumber|Source|Catatan|Note)\b/i', $firstVal)) {
                     continue;
                 }
                 if (count($nonEmpty) >= 2) {
                     $headerStartRow = $r;
                     $headerEndRow = $r;
-                    $dataStartRow = $r + 1;
+                    // Perluas headerEndRow jika baris ini punya merge vertikal ke bawah
+                    if (isset($mergeOrigin[$r])) {
+                        foreach ($mergeOrigin[$r] as $mc => $mInfo) {
+                            if ($mc >= $minPhysicalCol && $mInfo['endRow'] > $headerEndRow) {
+                                $headerEndRow = $mInfo['endRow'];
+                            }
+                        }
+                    }
+                    $dataStartRow = $headerEndRow + 1;
                     break;
                 }
             }
@@ -132,147 +184,221 @@ trait BuildsExcelTableHtml
             }
         }
 
-        // 3. Tentukan batas kolom fisik maksimum dari header dan data
-        $maxPhysicalCol = 0;
-        for ($r = $headerStartRow; $r < count($excelRows); $r++) {
+        // 3. Tentukan batas akhir data (sebelum Sumber / Catatan / tabel berikutnya)
+        $dataEndRow = count($excelRows) - 1;
+        $seenData = 0;
+        for ($r = $dataStartRow; $r < count($excelRows); $r++) {
+            $row = $excelRows[$r] ?? [];
+            if (!is_array($row)) continue;
+            $rowNonEmpty = array_filter($row, fn($x) => trim((string)$x) !== '');
+            if (empty($rowNonEmpty)) continue;
+            $firstNonEmpty = trim((string)reset($rowNonEmpty));
+            if (preg_match('/^(Sumber|Source|Catatan|Note|Keterangan)\b/i', $firstNonEmpty)) {
+                $dataEndRow = $r - 1;
+                break;
+            }
+            if ($seenData >= 3 && (preg_match('/^(Tabel|Table)\s*\d+/i', $firstNonEmpty) || preg_match('/^(Jenis Keputusan|Type Of Decision)/i', $firstNonEmpty))) {
+                $dataEndRow = $r - 1;
+                break;
+            }
+            $seenData++;
+        }
+
+        // 4. Tentukan batas kolom fisik maksimum dari header, data, dan merge cells di dalam tabel
+        $maxPhysicalCol = $minPhysicalCol;
+        for ($r = $headerStartRow; $r <= $dataEndRow; $r++) {
             $row = $excelRows[$r] ?? [];
             if (!is_array($row)) continue;
             foreach ($row as $cIdx => $val) {
-                if (trim((string)$val) !== '') {
+                if ($cIdx >= $minPhysicalCol && trim((string)$val) !== '') {
                     if ($cIdx > $maxPhysicalCol) $maxPhysicalCol = $cIdx;
+                }
+            }
+            if (isset($mergeOrigin[$r])) {
+                foreach ($mergeOrigin[$r] as $sc => $mInfo) {
+                    if ($sc >= $minPhysicalCol && trim((string)($excelRows[$r][$sc] ?? '')) !== '') {
+                        if ($mInfo['endCol'] > $maxPhysicalCol) {
+                            $maxPhysicalCol = $mInfo['endCol'];
+                        }
+                    }
                 }
             }
         }
 
-        // Tentukan jumlah kolom tabel
         $numCols = max(1, ($maxPhysicalCol - $minPhysicalCol + 1));
 
-        // 4. Bangun THEAD secara dinamis dari baris-baris header Excel
+        // Deteksi apakah blok header memakai merge cell dari Excel
+        $hasAnyHeaderMerge = false;
+        for ($r = $headerStartRow; $r <= $headerEndRow; $r++) {
+            for ($c = $minPhysicalCol; $c <= $maxPhysicalCol; $c++) {
+                if (isset($mergeOrigin[$r][$c]) || isset($mergeCovered[$r][$c])) {
+                    $hasAnyHeaderMerge = true;
+                    break 2;
+                }
+            }
+        }
+
+        // 5. Bangun THEAD secara dinamis dengan dukungan penuh rowspan & colspan
         $theadHtml = '';
-        $headerRowsToProcess = [];
         for ($r = $headerStartRow; $r <= $headerEndRow; $r++) {
             $row = $excelRows[$r] ?? [];
-            $sliced = [];
+            $hasRowVal = false;
+            $hasRowCover = false;
             for ($c = $minPhysicalCol; $c <= $maxPhysicalCol; $c++) {
-                $sliced[] = isset($row[$c]) ? trim((string)$row[$c]) : '';
+                if (trim((string)($row[$c] ?? '')) !== '') $hasRowVal = true;
+                if (isset($mergeCovered[$r][$c])) $hasRowCover = true;
             }
-            // Abaikan jika seluruhnya kosong
-            if (count(array_filter($sliced, fn($x) => $x !== '')) > 0) {
-                $headerRowsToProcess[] = $sliced;
+            if (!$hasRowVal && !$hasRowCover) {
+                continue;
             }
-        }
 
-        // Jika tidak ada header yang valid, buat header default dari jumlah kolom
-        if (empty($headerRowsToProcess)) {
-            $defaultRow = [];
-            for ($c = 1; $c <= $numCols; $c++) {
-                $defaultRow[] = ($c === 1) ? 'Rincian / Details' : "Kolom {$c}";
-            }
-            $headerRowsToProcess[] = $defaultRow;
-        }
-
-        // Render baris-baris thead
-        $totalHeaderRows = count($headerRowsToProcess);
-        foreach ($headerRowsToProcess as $hIdx => $hRow) {
-            $isLastHeaderRow = ($hIdx === $totalHeaderRows - 1);
-            $isNumberingRow = false;
-            
             // Cek apakah baris ini baris penomoran (1), (2), (3)...
-            $numCount = 0;
-            foreach ($hRow as $cellVal) {
-                if (preg_match('/^\(?\-?\d+\)?$/', $cellVal) && $cellVal !== '') $numCount++;
-            }
-            if ($numCount >= max(1, floor($numCols * 0.5))) {
-                $isNumberingRow = true;
+            $isNumberingRow = ($hasExplicitNumRow && $r === $numRowIdx);
+            if (!$isNumberingRow) {
+                $numCount = 0;
+                $nonEmptyCount = 0;
+                for ($c = $minPhysicalCol; $c <= $maxPhysicalCol; $c++) {
+                    $cellVal = trim((string)($row[$c] ?? ''));
+                    if ($cellVal !== '') {
+                        $nonEmptyCount++;
+                        if (preg_match('/^\(?\-?\d+\)?$/', $cellVal)) $numCount++;
+                    }
+                }
+                if ($nonEmptyCount > 0 && $numCount >= max(1, floor($numCols * 0.5)) && $numCount === $nonEmptyCount) {
+                    $isNumberingRow = true;
+                }
             }
 
-            $theadHtml .= '<tr class="border-b border-slate-700 bg-[#f95a00] text-white">';
-            
-            // Lakukan grouping kolom jika ada sel kosong berurutan di header utama
-            $c = 0;
-            while ($c < $numCols) {
-                $val = $hRow[$c] ?? '';
+            if ($isNumberingRow) {
+                $theadHtml .= '<tr class="bg-[#fed7aa] text-slate-900 text-center font-bold text-xs">';
+            } else {
+                $theadHtml .= '<tr class="bg-[#f95a00] text-white text-center font-bold">';
+            }
+
+            $c = $minPhysicalCol;
+            while ($c <= $maxPhysicalCol) {
+                if (isset($mergeCovered[$r][$c])) {
+                    $c++;
+                    continue;
+                }
+
+                $val = trim((string)($row[$c] ?? ''));
                 $colspan = 1;
+                $rowspan = 1;
 
-                if (!$isNumberingRow && $val !== '') {
-                    // Cek apakah sel-sel berikutnya di baris yang sama kosong
-                    while ($c + $colspan < $numCols && ($hRow[$c + $colspan] ?? '') === '') {
+                if (isset($mergeOrigin[$r][$c])) {
+                    $colspan = max(1, min($mergeOrigin[$r][$c]['endCol'], $maxPhysicalCol) - $c + 1);
+                    $rowspan = max(1, min($mergeOrigin[$r][$c]['endRow'], $headerEndRow) - $r + 1);
+                } elseif (!$hasAnyHeaderMerge && !$isNumberingRow && $val !== '') {
+                    while ($c + $colspan <= $maxPhysicalCol && trim((string)($row[$c + $colspan] ?? '')) === '' && !isset($mergeCovered[$r][$c + $colspan])) {
                         $colspan++;
                     }
                 }
 
-                $classes = 'py-3 px-4 font-bold border border-slate-700';
+                $colspanAttr = ($colspan > 1) ? " colspan=\"{$colspan}\"" : '';
+                $rowspanAttr = ($rowspan > 1) ? " rowspan=\"{$rowspan}\"" : '';
+
                 if ($isNumberingRow) {
-                    $classes .= ' text-center text-xs bg-[#e65100]';
-                    $formattedVal = '(' . ltrim(trim($val, '() -'), '0') . ')';
-                    if ($formattedVal === '()') $formattedVal = '(' . ($c + 1) . ')';
-                    $theadHtml .= "<th class=\"{$classes}\">{$formattedVal}</th>";
-                    $c += $colspan;
-                    continue;
+                    $formattedVal = $val !== '' ? '(' . ltrim(trim($val, '() -'), '0') . ')' : '';
+                    if ($formattedVal === '()') {
+                        $formattedVal = '(' . ($c - $minPhysicalCol + 1) . ')';
+                    }
+                    $theadHtml .= "<th class=\"py-1 px-3 border border-slate-700 text-center font-bold text-xs\"{$colspanAttr}{$rowspanAttr}>{$formattedVal}</th>";
+                } else {
+                    $formattedCell = ($val !== '') ? $this->formatHeaderCellText($val) : '';
+                    $theadHtml .= "<th class=\"py-3 px-4 font-bold border border-slate-700 text-center align-middle\"{$colspanAttr}{$rowspanAttr}>{$formattedCell}</th>";
                 }
 
-                $colspanAttr = ($colspan > 1) ? " colspan=\"{$colspan}\"" : '';
-                $formattedCell = $this->formatHeaderCellText($val ?: ($c === 0 ? 'Rincian / Details' : "Kolom " . ($c + 1)));
-                $theadHtml .= "<th class=\"{$classes} text-center\"{$colspanAttr}>{$formattedCell}</th>";
                 $c += $colspan;
             }
 
             $theadHtml .= "</tr>\n";
         }
 
-        // 5. Bangun TBODY dari baris data Excel
+        if ($theadHtml === '') {
+            $theadHtml .= '<tr class="bg-[#f95a00] text-white text-center font-bold">';
+            for ($c = 1; $c <= $numCols; $c++) {
+                $label = ($c === 1) ? '<div>Rincian</div><div class="italic font-normal text-[11px] sm:text-xs">Details</div>' : "<div>Kolom {$c}</div>";
+                $theadHtml .= "<th class=\"py-3 px-4 font-bold border border-slate-700 text-center align-middle\">{$label}</th>";
+            }
+            $theadHtml .= "</tr>\n";
+        }
+
+        // 6. Bangun TBODY dari baris data Excel dengan dukungan merge cells & style BPS resmi
         $tbodyHtml = '';
         $dataRowsCount = 0;
 
-        for ($r = $dataStartRow; $r < count($excelRows); $r++) {
+        for ($r = $dataStartRow; $r <= $dataEndRow; $r++) {
             $row = $excelRows[$r] ?? [];
             if (!is_array($row)) continue;
 
-            $rowData = [];
+            $hasRowVal = false;
+            $hasRowCover = false;
+            $firstVisibleVal = '';
             for ($c = $minPhysicalCol; $c <= $maxPhysicalCol; $c++) {
-                $rowData[] = isset($row[$c]) ? trim((string)$row[$c]) : '';
+                $v = trim((string)($row[$c] ?? ''));
+                if ($v !== '') {
+                    $hasRowVal = true;
+                    if ($firstVisibleVal === '') $firstVisibleVal = $v;
+                }
+                if (isset($mergeCovered[$r][$c])) $hasRowCover = true;
             }
-
-            // Abaikan baris kosong total
-            if (count(array_filter($rowData, fn($x) => $x !== '')) === 0) {
+            if (!$hasRowVal && !$hasRowCover) {
                 continue;
             }
 
-            $firstCell = $rowData[0] ?? '';
-            // Berhenti jika baris berupa Catatan / Sumber / Keterangan di bagian bawah tabel
-            if (preg_match('/^(Sumber|Source|Catatan|Note|Keterangan)/i', $firstCell)) {
-                break;
-            }
-
-            // Cegah duplikasi tabel jika di file Excel ada tabel kedua yang ditempel di bawahnya
-            if ($dataRowsCount >= 3 && (preg_match('/^(Tabel|Table)\s*\d+/i', $firstCell) || preg_match('/^(Jenis Keputusan|Type Of Decision)/i', $firstCell))) {
-                break;
-            }
-
             // Identifikasi apakah baris ini baris Jumlah / Total
-            $isTotalRow = (bool)preg_match('/^(Jumlah|Total|Rata-rata|Average)/i', $firstCell);
-            
-            $trClass = $isTotalRow 
-                ? 'font-bold bg-[#fef9c3] hover:bg-amber-100/60 transition-colors text-slate-900 border-t-2 border-b-2 border-slate-400' 
-                : ($dataRowsCount % 2 === 1 ? 'hover:bg-amber-50/40 transition-colors bg-slate-50/50' : 'hover:bg-amber-50/40 transition-colors');
+            $isTotalRow = (bool)preg_match('/^(Jumlah|Total|Rata-rata|Average|Bukittinggi)\b/i', $firstVisibleVal);
+
+            $trClass = $isTotalRow
+                ? 'bg-[#fed7aa] font-bold text-slate-900 border-t border-slate-700'
+                : 'hover:bg-amber-100/60 transition-colors bg-[#fef9c3] text-slate-900 font-medium';
 
             $tbodyHtml .= "<tr class=\"{$trClass}\">";
 
-            foreach ($rowData as $colIdx => $cellVal) {
-                $tdClasses = 'py-2.5 px-3 border border-slate-200';
-                
-                // Pembersihan nilai desimal & serial tanggal Excel
-                $cellVal = $this->cleanExcelDateSerials($cellVal);
-
-                if ($colIdx === 0) {
-                    $tdClasses .= ' text-left font-medium';
-                } else {
-                    $isNum = is_numeric(str_replace(['.', ',', '%', ' '], '', $cellVal));
-                    $tdClasses .= $isNum ? ' text-right' : ' text-center';
+            $c = $minPhysicalCol;
+            while ($c <= $maxPhysicalCol) {
+                if (isset($mergeCovered[$r][$c])) {
+                    $c++;
+                    continue;
                 }
 
-                $displayVal = ($cellVal === '' || $cellVal === null) ? '-' : htmlspecialchars($cellVal);
-                $tbodyHtml .= "<td class=\"{$tdClasses}\">{$displayVal}</td>";
+                $colspan = 1;
+                $rowspan = 1;
+                if (isset($mergeOrigin[$r][$c])) {
+                    $colspan = max(1, min($mergeOrigin[$r][$c]['endCol'], $maxPhysicalCol) - $c + 1);
+                    $rowspan = max(1, min($mergeOrigin[$r][$c]['endRow'], $dataEndRow) - $r + 1);
+                }
+
+                $colspanAttr = ($colspan > 1) ? " colspan=\"{$colspan}\"" : '';
+                $rowspanAttr = ($rowspan > 1) ? " rowspan=\"{$rowspan}\"" : '';
+
+                $rawCellVal = trim((string)($row[$c] ?? ''));
+                $cellVal = $this->cleanExcelDateSerials($rawCellVal);
+                $cStyle = $cellStyles[$r][$c] ?? [];
+                $isBold = $isTotalRow || !empty($cStyle['bold']);
+                $indent = (int)($cStyle['indent'] ?? 0);
+
+                $inlineStyleAttr = '';
+                if ($c === $minPhysicalCol) {
+                    $weightCls = $isBold ? 'font-bold' : 'font-medium';
+                    $tdClasses = "py-2.5 px-4 border border-slate-700 text-left align-middle {$weightCls}";
+                    if ($indent > 0) {
+                        $padRem = 1.0 + (min($indent, 6) * 0.85);
+                        $inlineStyleAttr = " style=\"padding-left: {$padRem}rem;\"";
+                    }
+                    $displayVal = ($cellVal === '' || $cellVal === null) ? '-' : htmlspecialchars($cellVal);
+                } else {
+                    $isDash = ($cellVal === '' || $cellVal === null || $cellVal === '-' || $cellVal === '–' || $cellVal === '—');
+                    $isNum = !$isDash && (bool)preg_match('/^-?[\d\.,\s]+%?$/', $cellVal);
+                    $alignCls = $isDash ? 'text-center' : ($isNum ? 'text-right' : 'text-center');
+                    $weightCls = $isBold ? 'font-bold' : 'font-medium';
+                    $tdClasses = "py-2.5 px-4 border border-slate-700 align-middle {$alignCls} {$weightCls}";
+                    $displayVal = $isDash ? '<span class="text-slate-400 font-normal">-</span>' : htmlspecialchars($cellVal);
+                }
+
+                $tbodyHtml .= "<td class=\"{$tdClasses}\"{$colspanAttr}{$rowspanAttr}{$inlineStyleAttr}>{$displayVal}</td>";
+                $c += $colspan;
             }
 
             $tbodyHtml .= "</tr>\n";
@@ -284,12 +410,12 @@ trait BuildsExcelTableHtml
             $tbodyHtml .= "<tr>";
             for ($c = 0; $c < $numCols; $c++) {
                 $align = ($c === 0) ? 'text-left font-medium' : 'text-center';
-                $tbodyHtml .= "<td class=\"py-2.5 px-3 border border-slate-200 {$align}\">-</td>";
+                $tbodyHtml .= "<td class=\"py-2.5 px-4 border border-slate-700 {$align}\">-</td>";
             }
             $tbodyHtml .= "</tr>\n";
         }
 
-        return "<thead>\n{$theadHtml}</thead>\n<tbody>\n{$tbodyHtml}</tbody>";
+        return "<thead>\n{$theadHtml}</thead>\n<tbody class=\"bg-[#fef9c3] text-slate-900 font-medium\">\n{$tbodyHtml}</tbody>";
     }
 
     /**

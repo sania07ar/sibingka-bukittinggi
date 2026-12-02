@@ -6,6 +6,9 @@ use App\Models\TabelMetadata;
 use App\Imports\TableOpdImport;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Http\Request;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Shared\StringHelper;
 
 /**
  * Trait untuk penanganan impor berkas Excel (.xlsx / .xls / .csv) ke struktur tabel SiBingka.
@@ -94,10 +97,19 @@ trait ImportsExcel
         }
 
         try {
-            $import = new TableOpdImport();
-            $sheets = Excel::toArray($import, $file);
+            $sheetsData = $this->loadWorkbookSheetsWithMerges($file->getRealPath());
 
-            if (empty($sheets)) {
+            if (empty($sheetsData)) {
+                $import = new TableOpdImport();
+                $rawSheets = Excel::toArray($import, $file);
+                $sheetsData = array_map(fn($s) => [
+                    'rows' => is_array($s) ? $s : [],
+                    'styles' => [],
+                    'merges' => [],
+                ], $rawSheets ?: []);
+            }
+
+            if (empty($sheetsData)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Berkas Excel kosong atau tidak terbaca.',
@@ -105,30 +117,32 @@ trait ImportsExcel
             }
 
             // 1. Temukan Sheet yang paling sesuai dengan $tableCode
-            $targetSheet = null;
+            $targetSheetData = null;
             $cleanCode = str_replace(' ', '', strtolower($tableCode));
 
-            foreach ($sheets as $sRows) {
+            foreach ($sheetsData as $sData) {
+                $sRows = $sData['rows'] ?? [];
                 if (!is_array($sRows)) continue;
                 foreach ($sRows as $r) {
                     if (!is_array($r)) continue;
                     $rText = str_replace([' ', '_', '-'], '', strtolower(implode(' ', array_filter($r, fn($c) => $c !== null && $c !== ''))));
                     if (str_contains($rText, 'tabel' . $cleanCode) || str_contains($rText, 'table' . $cleanCode)) {
-                        $targetSheet = $sRows;
+                        $targetSheetData = $sData;
                         break 2;
                     }
                 }
             }
 
-            if ($targetSheet === null) {
-                foreach ($sheets as $sRows) {
+            if ($targetSheetData === null) {
+                foreach ($sheetsData as $sData) {
+                    $sRows = $sData['rows'] ?? [];
                     if (!is_array($sRows)) continue;
                     foreach ($sRows as $r) {
                         if (!is_array($r)) continue;
                         foreach ($r as $c) {
                             $cClean = str_replace([' ', '_', '-'], '', strtolower((string)$c));
                             if ($cClean === $cleanCode || $cClean === 'tabel' . $cleanCode || $cClean === 'table' . $cleanCode) {
-                                $targetSheet = $sRows;
+                                $targetSheetData = $sData;
                                 break 3;
                             }
                         }
@@ -136,10 +150,12 @@ trait ImportsExcel
                 }
             }
 
-            if ($targetSheet === null) {
-                $targetSheet = $sheets[0] ?? [];
+            if ($targetSheetData === null) {
+                $targetSheetData = $sheetsData[0] ?? ['rows' => [], 'styles' => [], 'merges' => []];
             }
-            $rows = $targetSheet;
+            $rows = $targetSheetData['rows'] ?? [];
+            $styles = $targetSheetData['styles'] ?? [];
+            $merges = $targetSheetData['merges'] ?? [];
 
             if (empty($rows)) {
                 return response()->json([
@@ -148,7 +164,7 @@ trait ImportsExcel
                 ], 400);
             }
 
-            // 2. Isolasi blok tabel jika dalam 1 sheet terdapat banyak tabel tersusun vertikal (seperti Tabel 8.1.10 mulai di baris 27)
+            // 2. Isolasi blok tabel jika dalam 1 sheet terdapat banyak tabel tersusun vertikal (seperti Tabel 8.1.10 atau 3.2.1)
             $startSliceIdx = null;
             foreach ($rows as $rIdx => $r) {
                 if (!is_array($r)) continue;
@@ -170,33 +186,87 @@ trait ImportsExcel
                         break;
                     }
                 }
-                $rows = array_values(array_slice($rows, $startSliceIdx, $endSliceIdx - $startSliceIdx));
+                $sliceLen = $endSliceIdx - $startSliceIdx;
+                $rows = array_values(array_slice($rows, $startSliceIdx, $sliceLen));
+                if (!empty($styles)) {
+                    $styles = array_values(array_slice($styles, $startSliceIdx, $sliceLen));
+                }
+                if (!empty($merges)) {
+                    $slicedMerges = [];
+                    foreach ($merges as $m) {
+                        if ($m['endRow'] >= $startSliceIdx && $m['startRow'] < $endSliceIdx) {
+                            $slicedMerges[] = [
+                                'startCol' => $m['startCol'],
+                                'endCol' => $m['endCol'],
+                                'startRow' => max(0, $m['startRow'] - $startSliceIdx),
+                                'endRow' => min($sliceLen - 1, $m['endRow'] - $startSliceIdx),
+                            ];
+                        }
+                    }
+                    $merges = $slicedMerges;
+                }
             }
 
-            // Ekstrak Title & Source / Note dari berkas Excel jika tersedia
+            // Ekstrak Title & Source / Note dari berkas Excel jika tersedia (termasuk judul multi-baris)
             $excelTitleId = '';
             $excelTitleEn = '';
             $excelSource = '';
             $excelNote = '';
 
-            for ($r = 0; $r < min(count($rows), 6); $r++) {
+            $collectingIdTitle = false;
+            $collectingEnTitle = false;
+            for ($r = 0; $r < min(count($rows), 8); $r++) {
                 $rCells = array_values(array_filter(array_map('trim', $rows[$r] ?? []), fn($c) => $c !== ''));
-                if (empty($rCells)) continue;
+                if (empty($rCells)) {
+                    if ($collectingIdTitle || $collectingEnTitle) break;
+                    continue;
+                }
+
+                $firstCellRaw = trim((string)($rows[$r][0] ?? ''));
+                $fullRowText = implode(' ', $rCells);
+
+                // Berhenti jika sudah mencapai baris header tabel (memuat '/' dwibahasa atau '(1)')
+                if (in_array('(1)', $rCells, true) || (count($rCells) >= 2 && str_contains($fullRowText, '/'))) {
+                    break;
+                }
+
+                if (preg_match('/^Table\b/i', $firstCellRaw) || preg_match('/^Table\b/i', $fullRowText)) {
+                    $collectingIdTitle = false;
+                    $collectingEnTitle = true;
+                    $enPart = trim(preg_replace('/^Table\s*[\d\.]*\s*/i', '', $fullRowText));
+                    if ($enPart !== '') {
+                        $excelTitleEn = $enPart;
+                    }
+                    continue;
+                }
+
+                if (preg_match('/^Tabel\b/i', $firstCellRaw) || preg_match('/^Tabel\b/i', $fullRowText)) {
+                    $collectingIdTitle = true;
+                    $collectingEnTitle = false;
+                    $idPart = trim(preg_replace('/^Tabel\s*[\d\.]*\s*/i', '', $fullRowText));
+                    if ($idPart !== '') {
+                        $excelTitleId = $idPart;
+                    }
+                    continue;
+                }
+
+                if ($collectingIdTitle && !$collectingEnTitle) {
+                    $excelTitleId = trim($excelTitleId . ' ' . $fullRowText);
+                    continue;
+                }
+                if ($collectingEnTitle) {
+                    $excelTitleEn = trim($excelTitleEn . ' ' . $fullRowText);
+                    continue;
+                }
 
                 foreach ($rCells as $cell) {
                     if (!$excelTitleId && preg_match('/\b(Jumlah|Banyaknya|Panjang|Luas|Rata-rata|Realisasi|Persentase|Data|Kejadian|Kecelakaan|Tabrakan)\b/i', $cell)) {
                         $excelTitleId = trim(preg_replace('/^Tabel\s*[\d\.]*\s*/i', '', $cell));
+                        $collectingIdTitle = true;
                     } elseif (!$excelTitleEn && preg_match('/\b(Number|Length|Wide|Average|Percentage|Total|Accident|Traffic)\b/i', $cell)) {
                         $excelTitleEn = trim(preg_replace('/^Table\s*[\d\.]*\s*/i', '', $cell));
+                        $collectingEnTitle = true;
                     }
-                }
-
-                $fullRowText = implode(' ', $rCells);
-                if (!$excelTitleId && preg_match('/^Tabel\b/i', $fullRowText)) {
-                    $excelTitleId = trim(preg_replace('/^Tabel\s*[\d\.]*\s*/i', '', $fullRowText));
-                }
-                if (!$excelTitleEn && preg_match('/^Table\b/i', $fullRowText)) {
-                    $excelTitleEn = trim(preg_replace('/^Table\s*[\d\.]*\s*/i', '', $fullRowText));
                 }
             }
 
@@ -268,8 +338,8 @@ trait ImportsExcel
             if (!empty($excelSource)) $meta->source = $excelSource;
             if (!empty($excelNote)) $meta->note = $excelNote;
 
-            // 3. Terapkan data Excel ke struktur tabel:
-            $generatedHtml = $this->buildTableHtmlFromExcelRows($rows, $tableCode, $year);
+            // 3. Terapkan data Excel ke struktur tabel (dengan membaca merge cells & gaya sel Excel):
+            $generatedHtml = $this->buildTableHtmlFromExcelRows($rows, $tableCode, $year, $merges, $styles);
 
             $hasValidStructure = !empty($meta->table_html) && !$this->isDummyOrPlaceholderTable($meta->table_html);
             if ($hasValidStructure && $tableCode === '8.1.10' && !str_contains($meta->table_html, 'Januari')) {
@@ -312,7 +382,9 @@ trait ImportsExcel
             }
 
             $updatedHtml = $this->cleanExcelDateSerials($updatedHtml);
-            $updatedHtml = $this->formatFinancialHtml($updatedHtml, $opdCode, $tableCode);
+            if ($type === 'opd' || str_starts_with($tableCode, '2.4')) {
+                $updatedHtml = $this->formatFinancialHtml($updatedHtml, $opdCode, $tableCode);
+            }
 
             // Pastikan tidak ada tag <table> atau </table> pembungkus luar agar tidak terjadi duplikasi tabel di DOM
             $updatedHtml = preg_replace('/<\/?table[^>]*>/i', '', $updatedHtml);
@@ -371,6 +443,103 @@ trait ImportsExcel
                 'message' => 'Gagal memproses berkas Excel: ' . $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Membaca seluruh sheet beserta daftar merged cells, format angka tampilan (koma/titik),
+     * serta gaya bold & indentasi langsung menggunakan PhpSpreadsheet.
+     */
+    protected function loadWorkbookSheetsWithMerges(string $filePath): array
+    {
+        if (!is_file($filePath)) {
+            return [];
+        }
+
+        $prevDec = StringHelper::getDecimalSeparator();
+        $prevTho = StringHelper::getThousandsSeparator();
+        StringHelper::setDecimalSeparator(',');
+        StringHelper::setThousandsSeparator('.');
+
+        $result = [];
+        try {
+            $reader = IOFactory::createReaderForFile($filePath);
+            $spreadsheet = $reader->load($filePath);
+
+            foreach ($spreadsheet->getAllSheets() as $sheet) {
+                $merges = [];
+                $maxMergeRow = 0;
+                $maxMergeCol = 0;
+
+                foreach ($sheet->getMergeCells() as $mergeRange) {
+                    [[$startCol1, $startRow1], [$endCol1, $endRow1]] = Coordinate::rangeBoundaries($mergeRange);
+                    $merges[] = [
+                        'startCol' => $startCol1 - 1,
+                        'startRow' => $startRow1 - 1,
+                        'endCol' => $endCol1 - 1,
+                        'endRow' => $endRow1 - 1,
+                    ];
+                    if ($endRow1 > $maxMergeRow) $maxMergeRow = $endRow1;
+                    if ($endCol1 > $maxMergeCol) $maxMergeCol = $endCol1;
+                }
+
+                $highestRow = min(max($sheet->getHighestDataRow(), $maxMergeRow), 2000);
+                $highestCol = min(max(Coordinate::columnIndexFromString($sheet->getHighestDataColumn()), $maxMergeCol), 80);
+
+                $rows = [];
+                $styles = [];
+
+                for ($r1 = 1; $r1 <= $highestRow; $r1++) {
+                    $r0 = $r1 - 1;
+                    $rowVals = array_fill(0, $highestCol, '');
+                    $rowStyles = [];
+
+                    for ($c1 = 1; $c1 <= $highestCol; $c1++) {
+                        $c0 = $c1 - 1;
+                        if (!$sheet->cellExists([$c1, $r1])) {
+                            continue;
+                        }
+
+                        $cell = $sheet->getCell([$c1, $r1]);
+                        $val = '';
+                        try {
+                            $val = (string) $cell->getFormattedValue();
+                        } catch (\Throwable $e) {
+                            $val = (string) ($cell->getValue() ?? '');
+                        }
+
+                        $val = trim($val);
+                        if ($val !== '') {
+                            $rowVals[$c0] = $val;
+                            try {
+                                $styleObj = $sheet->getStyle([$c1, $r1]);
+                                $rowStyles[$c0] = [
+                                    'bold' => (bool) $styleObj->getFont()->getBold(),
+                                    'indent' => (int) $styleObj->getAlignment()->getIndent(),
+                                ];
+                            } catch (\Throwable $e) {
+                                // Abaikan bila gaya sel tidak tersedia
+                            }
+                        }
+                    }
+
+                    $rows[$r0] = $rowVals;
+                    $styles[$r0] = $rowStyles;
+                }
+
+                $result[] = [
+                    'rows' => $rows,
+                    'styles' => $styles,
+                    'merges' => $merges,
+                ];
+            }
+        } catch (\Throwable $e) {
+            return [];
+        } finally {
+            StringHelper::setDecimalSeparator($prevDec);
+            StringHelper::setThousandsSeparator($prevTho);
+        }
+
+        return $result;
     }
 
     /**
