@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" class="scroll-smooth">
+<html lang="id" class="scroll-smooth overflow-x-hidden">
 <head>
     <meta charset="UTF-8">
     @include('partials.base-url')
@@ -81,9 +81,11 @@
         </div>
     @endif
 
-    <!-- Ambient Glow Background Spheres -->
-    <div class="ambient-sphere w-[550px] h-[550px] bg-orange-200/50 -top-40 -left-40"></div>
-    <div class="ambient-sphere w-[500px] h-[500px] bg-blue-100/50 -top-20 -right-20"></div>
+    <!-- Ambient Glow Background Spheres (Contained to prevent mobile horizontal overflow) -->
+    <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+        <div class="ambient-sphere w-[550px] h-[550px] bg-orange-200/50 -top-40 -left-40"></div>
+        <div class="ambient-sphere w-[500px] h-[500px] bg-blue-100/50 -top-20 -right-20"></div>
+    </div>
 
     @include('user.partials.dashboard.header')
 

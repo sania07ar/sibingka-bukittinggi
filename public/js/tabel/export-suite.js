@@ -12,8 +12,25 @@ function toggleExportDropdown(position) {
     closeAllExportDropdowns();
 
     if (isHidden) {
+        menu.style.transform = '';
         menu.classList.remove('hidden');
         if (chevron) chevron.classList.add('rotate-180');
+
+        requestAnimationFrame(() => {
+            const rect = menu.getBoundingClientRect();
+            const pad = 12;
+            const vw = window.innerWidth || document.documentElement.clientWidth;
+            let shiftX = 0;
+            if (rect.right > vw - pad) {
+                shiftX = (vw - pad) - rect.right;
+            }
+            if (rect.left + shiftX < pad) {
+                shiftX += pad - (rect.left + shiftX);
+            }
+            if (shiftX !== 0) {
+                menu.style.transform = `translateX(${Math.round(shiftX)}px)`;
+            }
+        });
     }
 }
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" class="scroll-smooth">
+<html lang="id" class="scroll-smooth overflow-x-hidden">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -111,8 +111,10 @@
     <!-- ========================================================================= -->
     <!-- 1. AMBIENT LIGHTING ATMOSPHERE & WATERMARK BACKGROUND                      -->
     <!-- ========================================================================= -->
-    <div class="ambient-sphere w-96 h-96 bg-orange-200/40 top-[-60px] right-[-60px]"></div>
-    <div class="ambient-sphere w-80 h-80 bg-blue-100/50 bottom-[-40px] left-[-40px]"></div>
+    <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+        <div class="ambient-sphere w-96 h-96 bg-orange-200/40 top-[-60px] right-[-60px]"></div>
+        <div class="ambient-sphere w-80 h-80 bg-blue-100/50 bottom-[-40px] left-[-40px]"></div>
+    </div>
 
     <!-- Background SiBingka Jam Gadang Watermark -->
     <div class="fixed inset-0 pointer-events-none z-0 overflow-hidden flex items-center justify-center opacity-20 select-none">
@@ -123,7 +125,7 @@
     <!-- 2. HEADER / TOP NAVBAR (BPS, BerAKHLAK, PROFIL & LOGOUT)                   -->
     <!-- ========================================================================= -->
     <header class="w-full bg-[#f0f2f5]/95 backdrop-blur-md border-b border-slate-200/70 py-2 sm:py-2.5 px-3 sm:px-8 lg:px-12 relative z-20 shrink-0">
-        <div class="max-w-7xl mx-auto grid items-center gap-2 sm:gap-4" style="grid-template-columns: 1fr auto 1fr;">
+        <div class="max-w-7xl mx-auto flex items-center justify-between sm:grid sm:grid-cols-[1fr_auto_1fr] gap-2 sm:gap-4">
             
             <!-- Left: BPS Kota Bukittinggi Logo & Title -->
             @php

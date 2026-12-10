@@ -1,4 +1,4 @@
-<!-- TAB CONTENT 2: PENGATURAN PROFIL & PASSWORD ADMIN BPS -->
+<!-- TAB CONTENT 2: PENGATURAN PROFIL ADMIN BPS -->
 <div id="tab-content-admin" class="hidden">
     
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -133,75 +133,6 @@
                         <button type="submit" class="btn-sibingka text-xs">
                             <i class="fa-solid fa-floppy-disk mr-1.5"></i>
                             <span>Simpan Profil</span>
-                        </button>
-                    </div>
-                </form>
-            </div>
-
-            <!-- FORM 2: PASSWORD -->
-            <div class="bg-white/95 backdrop-blur-md rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-md shadow-slate-900/5">
-                <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-slate-100">
-                    <div class="flex items-center space-x-2.5">
-                        <div class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-sm">
-                            <i class="fa-solid fa-key"></i>
-                        </div>
-                        <div>
-                            <h3 class="font-extrabold text-sm sm:text-base text-slate-900">Ubah Kata Sandi (Password)</h3>
-                            <p class="text-[11px] text-slate-500">Pastikan gunakan kata sandi yang aman dan mudah diingat oleh tim admin</p>
-                        </div>
-                    </div>
-                </div>
-
-                <form action="{{ route('kelola-akun.update') }}" method="POST" class="space-y-4">
-                    @csrf
-                    <input type="hidden" name="action_type" value="password">
-
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                            Kata Sandi Saat Ini
-                        </label>
-                        <input type="password" 
-                               name="current_password" 
-                               autocomplete="current-password"
-                               required
-                               placeholder="Masukkan kata sandi lama Anda"
-                               class="input-custom w-full px-3 py-2 rounded-xl text-xs font-semibold">
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                                Kata Sandi Baru
-                            </label>
-                            <input type="password" 
-                                   name="new_password" 
-                                   autocomplete="new-password"
-                                   required
-                                   placeholder="Minimal 6 karakter"
-                                   class="input-custom w-full px-3 py-2 rounded-xl text-xs font-semibold">
-                        </div>
-
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                                Ulangi Kata Sandi Baru
-                            </label>
-                            <input type="password" 
-                                   name="new_password_confirmation" 
-                                   autocomplete="new-password"
-                                   required
-                                   placeholder="Ketik ulang kata sandi baru"
-                                   class="input-custom w-full px-3 py-2 rounded-xl text-xs font-semibold">
-                        </div>
-                    </div>
-
-                    <div class="flex items-center justify-between pt-2">
-                        <span class="text-[11px] text-slate-500">
-                            <i class="fa-solid fa-circle-info text-orange-500 mr-1"></i>
-                            Perubahan langsung aktif untuk login berikutnya.
-                        </span>
-                        <button type="submit" class="btn-sibingka text-xs">
-                            <i class="fa-solid fa-lock mr-1.5"></i>
-                            <span>Perbarui Kata Sandi</span>
                         </button>
                     </div>
                 </form>

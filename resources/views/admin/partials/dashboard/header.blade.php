@@ -2,7 +2,7 @@
     <!-- 1. HEADER / TOP NAVBAR                                   -->
     <!-- ======================================================== -->
     <header class="w-full bg-[#f0f2f5]/95 backdrop-blur-md border-b border-slate-200/70 relative z-20 shrink-0">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 grid items-center gap-2 sm:gap-4" style="grid-template-columns: 1fr auto 1fr;">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 flex items-center justify-between sm:grid sm:grid-cols-[1fr_auto_1fr] gap-2 sm:gap-4">
             
             <!-- Left: Logo & Brand -->
             <a href="{{ route('home') }}" class="flex items-center gap-2.5 sm:gap-3 group shrink-0 no-underline">
@@ -20,7 +20,7 @@
             <!-- Center: Logo SiBingka -->
             <div class="flex items-center justify-center">
                 <a href="{{ route('home') }}" class="flex items-center justify-center gap-2.5 sm:gap-3 transition-transform hover:scale-[1.02] no-underline shrink-0" title="SiBingka - Sistem Informasi Bukittinggi dalam Angka">
-                    <img src="{{ asset('images/sibingka-logo.png') }}" alt="Logo SiBingka" class="h-10 sm:h-12 md:h-14 w-auto object-contain drop-shadow-sm">
+                    <img src="{{ asset('images/sibingka-logo.png') }}" alt="Logo SiBingka" class="h-9 sm:h-12 md:h-14 w-auto object-contain drop-shadow-sm">
                     <div class="hidden lg:flex flex-col justify-center leading-tight text-left">
                         <span class="text-[11px] sm:text-xs md:text-sm font-black text-slate-900 tracking-tight font-sans">SiBingka</span>
                         <span class="text-[10px] sm:text-[11px] md:text-xs font-semibold text-slate-600 tracking-tight font-sans">Sistem Informasi Bukittinggi dalam Angka</span>
@@ -30,7 +30,7 @@
 
 
 <!-- Right: Actions & Official Badges -->
-            <div class="flex items-center gap-2 sm:gap-3 shrink-0 justify-self-end">
+            <div class="flex items-center gap-1.5 sm:gap-3 min-w-0 justify-self-end">
                 <div class="hidden md:flex items-center">
                     <img src="{{ asset('images/berakhlak-clean.png') }}" alt="BerAKHLAK" class="h-6 sm:h-7 w-auto object-contain">
                 </div>

@@ -1,6 +1,6 @@
 <!-- TOP NAVBAR / LOGO BAR (BPS BUKITTINGGI - BerAKHLAK) -->
 <header class="w-full bg-[#f0f2f5] border-b border-slate-200/60 py-2 sm:py-2.5 px-3 sm:px-8 lg:px-12 relative z-20 shrink-0">
-    <div class="max-w-7xl mx-auto grid items-center gap-2 sm:gap-4" style="grid-template-columns: 1fr auto 1fr;">
+    <div class="max-w-7xl mx-auto flex items-center justify-between sm:grid sm:grid-cols-[1fr_auto_1fr] gap-2 sm:gap-4">
         
         <!-- Left: BPS Kota Bukittinggi Logo -->
         <a href="{{ $homeUrl ?? route('home') }}" class="flex items-center space-x-2 sm:space-x-2.5 transition-transform hover:scale-[1.02] no-underline text-inherit shrink-0">

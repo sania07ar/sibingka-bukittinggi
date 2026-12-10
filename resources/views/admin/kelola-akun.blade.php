@@ -24,7 +24,7 @@
 
         <!-- TABS NAVIGATION -->
         <div class="bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-xs mb-6 overflow-hidden">
-            <div class="flex border-b border-slate-200">
+            <div class="flex border-b border-slate-200 overflow-x-auto whitespace-nowrap">
                 <button onclick="switchTab('tab-dinas')" 
                         id="tab-btn-dinas" 
                         class="tab-btn active px-5 py-3.5 text-xs sm:text-sm font-black border-b-2 border-transparent transition-all flex items-center space-x-2">
@@ -38,7 +38,7 @@
                         id="tab-btn-admin" 
                         class="tab-btn px-5 py-3.5 text-xs sm:text-sm font-bold text-slate-600 border-b-2 border-transparent hover:text-slate-900 transition-all flex items-center space-x-2">
                     <i class="fa-solid fa-user-shield text-sm"></i>
-                    <span>Profil & Password Administrator BPS</span>
+                    <span>Profil Administrator BPS</span>
                 </button>
             </div>
         </div>
